@@ -1,0 +1,88 @@
+name: Release Unsigned IPA
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Verify & Publish Unsigned IPA Release
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag & version
+        id: meta
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved Release Tag=${TAG}, Version=${VERSION}"
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Run Engine Unit Tests, Integration Suite & Benchmarks
+        run: bash Scripts/run_integration_suite.sh
+
+      - name: Build & Verify ARM64 Unsigned IPA
+        run: bash Scripts/build_unsigned_ipa.sh "${{ steps.meta.outputs.version }}" "${GITHUB_RUN_NUMBER}"
+
+      - name: Generate Release Notes
+        run: |
+          SHA="$(cat build/output/LotusDownload-${{ steps.meta.outputs.version }}-unsigned.ipa.sha256)"
+          cat <<EOF > build/output/RELEASE_NOTES.md
+          ## Lotus Download ${{ steps.meta.outputs.tag }}
+
+          Native Swift + SwiftUI high-speed iOS download manager delivered as a verified **ARM64 unsigned IPA** ready for self-signing (Sideloadly, AltStore, SideStore, ESign, or TrollStore).
+
+          ### Artifact Checksum
+          \`\`\`text
+          ${SHA}
+          \`\`\`
+
+          ### Self-Signing & Installation
+          See [docs/SIDELOADING.md](docs/SIDELOADING.md) for complete instructions on signing and installing on iPhone (iOS 17–27+).
+
+          ### Highlights
+          - Independent multi-connection Swift download engine (1, 2, 4, 8, 16, 32 concurrency + adaptive AIMD scheduler & dynamic slow-segment work stealing)
+          - 64-bit POSIX \`pwrite\` streaming I/O (>100GB ready) + constant-memory CryptoKit SHA256 verification
+          - Apple official \`Background URLSession\` handoff for lock-screen & background downloads (zero private APIs or fake keep-alive hacks)
+          - Built-in \`WKWebView\` browser with download interception & cookie/Referer/UA forwarding, Safari Share Extension, and iOS Files App visibility
+          - 100% free, no ads, no IAP, no accounts, zero telemetry
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Lotus Download ${{ steps.meta.outputs.tag }}
+          body_path: build/output/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: |
+            build/output/LotusDownload-${{ steps.meta.outputs.version }}-unsigned.ipa
+            build/output/LotusDownload-${{ steps.meta.outputs.version }}-unsigned.ipa.sha256
+            build/test_results/benchmark.json
+            build/test_results/benchmark_summary.txt

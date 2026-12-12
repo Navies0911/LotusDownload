@@ -1,0 +1,97 @@
+name: CI Build, Test & Unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-test-and-package:
+    name: macOS Test, Benchmark & Build Unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print macOS & Xcode environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          sysctl -n machdep.cpu.brand_string || true
+          sysctl -n hw.memsize || true
+          df -h
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Run Engine Unit Tests, Fault-Injection Integration Tests & Benchmarks
+        run: bash Scripts/run_integration_suite.sh
+
+      - name: Build & Verify ARM64 Unsigned IPA
+        run: |
+          VERSION="1.0.0"
+          bash Scripts/build_unsigned_ipa.sh "${VERSION}" "${GITHUB_RUN_NUMBER}"
+
+      - name: Run iOS App Unit Tests on Available iPhone Simulator
+        run: |
+          SIM_UDID="$(python3 -c '
+          import json, subprocess, sys
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"]))
+          for runtime, devs in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          ' || true)"
+          if [ -n "${SIM_UDID}" ]; then
+            echo "Running LotusDownloadAppTests on simulator UDID=${SIM_UDID}"
+            xcodebuild test \
+              -project LotusDownload.xcodeproj \
+              -scheme LotusDownload \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+              CODE_SIGNING_ALLOWED=YES \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="-" \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES
+          else
+            echo "No iPhone simulator runtime available on runner; compiling simulator build for verification."
+            xcodebuild build \
+              -project LotusDownload.xcodeproj \
+              -scheme LotusDownload \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          fi
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LotusDownload-unsigned-ipa
+          path: |
+            build/output/*.ipa
+            build/output/*.sha256
+          retention-days: 30
+
+      - name: Upload Test & Benchmark Report Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LotusDownload-test-benchmark-results
+          path: build/test_results/
+          retention-days: 30
