@@ -1,0 +1,33 @@
+# Xcode & macOS
+.DS_Store
+*.xcodeproj/
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+*.p12
+*.cer
+*.pem
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/LotusDownloadEngine/.build/
+Packages/LotusDownloadEngine/.swiftpm/
+
+# Python test server
+__pycache__/
+*.py[cod]
+.venv/
+test_artifacts/
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
