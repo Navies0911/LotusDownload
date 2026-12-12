@@ -77,7 +77,7 @@ public actor TaskPersistenceStore {
         self.decoder = dec
     }
 
-    public func load() -> PersistedEngineState {
+    public func load() -> PersistedEngineState? {
         if let data = try? Data(contentsOf: stateFileURL),
            let decoded = try? decoder.decode(PersistedEngineState.self, from: data) {
             return decoded
@@ -86,7 +86,7 @@ public actor TaskPersistenceStore {
            let decoded = try? decoder.decode(PersistedEngineState.self, from: backupData) {
             return decoded
         }
-        return PersistedEngineState()
+        return nil
     }
 
     public func save(_ state: PersistedEngineState) throws {

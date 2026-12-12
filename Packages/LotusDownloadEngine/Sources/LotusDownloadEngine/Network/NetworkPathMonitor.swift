@@ -80,6 +80,18 @@ public final class NetworkPathMonitor: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Deterministic snapshot injection for automated testing of network transitions (offline, cellular, Wi-Fi, VPN).
+    public func publishSnapshot(_ snap: NetworkSnapshot) {
+        var activeListeners: [@Sendable (NetworkSnapshot) -> Void] = []
+        lock.lock()
+        currentSnapshot = snap
+        activeListeners = Array(listeners.values)
+        lock.unlock()
+        for listener in activeListeners {
+            listener(snap)
+        }
+    }
+
     private static func buildSnapshot(from path: NWPath) -> NetworkSnapshot {
         let isConnected = (path.status == .satisfied)
         let isWiFi = path.usesInterfaceType(.wifi)
