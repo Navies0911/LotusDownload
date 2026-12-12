@@ -167,6 +167,7 @@ struct LotusBenchmarkCLI {
                 (.eight, false),
                 (.sixteen, false),
                 (.thirtyTwo, false),
+                (.eight, true),
                 (.sixteen, true),
                 (.thirtyTwo, true)
             ]

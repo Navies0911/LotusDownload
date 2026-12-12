@@ -46,7 +46,7 @@ public final class AdaptiveConcurrencyController: @unchecked Sendable {
         maxConnections: Int,
         isAdaptive: Bool,
         initialFileSize: Int64? = nil,
-        evaluationInterval: TimeInterval = 1.5,
+        evaluationInterval: TimeInterval = 1.0,
         now: Date = Date()
     ) {
         let clampedMax = max(1, min(32, maxConnections))
@@ -206,7 +206,7 @@ public final class AdaptiveConcurrencyController: @unchecked Sendable {
         // Only consider scaling up if current workers are utilized and we have headroom below maxConnections.
         if currentTarget < maxConnections && activeWorkers >= currentTarget && ewmaThroughput > 0 {
             let previous = currentTarget
-            let step = currentTarget < 4 ? 2 : max(1, min(4, currentTarget / 2))
+            let step = currentTarget < 8 ? max(2, currentTarget) : max(2, min(4, currentTarget / 2))
             let nextTarget = min(maxConnections, currentTarget + step)
             if nextTarget > previous {
                 preScaleThroughput = ewmaThroughput

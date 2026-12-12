@@ -101,6 +101,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lotusdownload.app.tests
+        GENERATE_INFOPLIST_FILE: "YES"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LotusDownload.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LotusDownload"
         BUNDLE_LOADER: "$(TEST_HOST)"
 

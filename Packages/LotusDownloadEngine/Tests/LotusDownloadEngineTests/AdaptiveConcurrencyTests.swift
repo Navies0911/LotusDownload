@@ -34,7 +34,7 @@ final class AdaptiveConcurrencyTests: XCTestCase {
         )
         XCTAssertEqual(ctrl.targetConnections, 4)
 
-        // First evaluation: healthy throughput at 4 workers -> scales up to 6
+        // First evaluation: healthy throughput at 4 workers -> slow-start scales up to 8
         let step1 = ctrl.evaluate(
             instantThroughputBytesPerSec: 20_000_000,
             activeWorkers: 4,
@@ -43,19 +43,19 @@ final class AdaptiveConcurrencyTests: XCTestCase {
             now: t0.addingTimeInterval(1.5)
         )
         XCTAssertTrue(step1.changed)
-        XCTAssertEqual(step1.targetConnections, 6)
+        XCTAssertEqual(step1.targetConnections, 8)
         XCTAssertEqual(step1.reason, .throughputGainScaleUp)
 
         // Next evaluation: throughput jumps +40% -> scales up further
         let step2 = ctrl.evaluate(
             instantThroughputBytesPerSec: 36_000_000,
-            activeWorkers: 6,
+            activeWorkers: 8,
             remainingBytes: 350_000_000,
             minSplitSize: 1_048_576,
             now: t0.addingTimeInterval(3.0)
         )
         XCTAssertTrue(step2.changed)
-        XCTAssertGreaterThan(step2.targetConnections, 6)
+        XCTAssertGreaterThan(step2.targetConnections, 8)
         let prevBeforeDrop = step2.targetConnections
 
         // Next evaluation: server congestion drops throughput sharply -> steps back!
