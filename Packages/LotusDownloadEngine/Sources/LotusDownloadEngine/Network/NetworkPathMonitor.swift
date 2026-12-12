@@ -9,6 +9,7 @@ public final class NetworkPathMonitor: @unchecked Sendable {
     private var currentSnapshot: NetworkSnapshot = NetworkSnapshot()
     private var listeners: [UUID: @Sendable (NetworkSnapshot) -> Void] = [:]
     private var isStarted = false
+    private var hasSimulatedOverride = false
 
     public init() {
         self.monitor = NWPathMonitor()
@@ -38,6 +39,10 @@ public final class NetworkPathMonitor: @unchecked Sendable {
             let snap = Self.buildSnapshot(from: path)
             var activeListeners: [@Sendable (NetworkSnapshot) -> Void] = []
             self.lock.lock()
+            if self.hasSimulatedOverride {
+                self.lock.unlock()
+                return
+            }
             let changed = (snap != self.currentSnapshot)
             self.currentSnapshot = snap
             if changed {
@@ -84,12 +89,19 @@ public final class NetworkPathMonitor: @unchecked Sendable {
     public func publishSnapshot(_ snap: NetworkSnapshot) {
         var activeListeners: [@Sendable (NetworkSnapshot) -> Void] = []
         lock.lock()
+        hasSimulatedOverride = true
         currentSnapshot = snap
         activeListeners = Array(listeners.values)
         lock.unlock()
         for listener in activeListeners {
             listener(snap)
         }
+    }
+
+    public func clearPublishedSnapshotOverride() {
+        lock.lock()
+        hasSimulatedOverride = false
+        lock.unlock()
     }
 
     private static func buildSnapshot(from path: NWPath) -> NetworkSnapshot {

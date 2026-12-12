@@ -507,11 +507,7 @@ final class ForegroundDownloadCoordinator: @unchecked Sendable {
                 let workerTask = Task.detached(priority: .userInitiated) { [weak self] in
                     let outcome = await worker.run()
                     guard let self else { return }
-                    let cont = self.controlLock.withLock { () -> AsyncStream<LoopEvent>.Continuation? in
-                        self.activeWorkers.removeValue(forKey: segment.id)
-                        self.activeWorkerTasks.removeValue(forKey: segment.id)
-                        return self.eventContinuation
-                    }
+                    let cont = self.controlLock.withLock { self.eventContinuation }
                     cont?.yield(.workerFinished(segmentID: segment.id, outcome: outcome))
                 }
 
@@ -621,6 +617,11 @@ final class ForegroundDownloadCoordinator: @unchecked Sendable {
                 }
 
             case .workerFinished(let segmentID, let outcome):
+                controlLock.withLock {
+                    _ = activeWorkers.removeValue(forKey: segmentID)
+                    _ = activeWorkerTasks.removeValue(forKey: segmentID)
+                }
+
                 switch outcome {
                 case .completed(let statusCode, let finalURL):
                     snapshot.lastHTTPStatusCode = statusCode
