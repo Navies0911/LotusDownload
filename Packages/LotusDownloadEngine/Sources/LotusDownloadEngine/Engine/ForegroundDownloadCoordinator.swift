@@ -427,33 +427,31 @@ final class ForegroundDownloadCoordinator: @unchecked Sendable {
         sessionConfig.httpShouldUsePipelining = false
 
         let urlSession = URLSession(configuration: sessionConfig, delegate: sessionDelegate, delegateQueue: opQueue)
-        controlLock.lock()
-        self.session = urlSession
-        self.bytesWrittenCounter = 0
-        controlLock.unlock()
+        controlLock.withLock {
+            self.session = urlSession
+            self.bytesWrittenCounter = 0
+        }
 
         defer {
             cancelAllActiveWorkers()
             urlSession.invalidateAndCancel()
-            controlLock.lock()
-            self.session = nil
-            self.eventContinuation = nil
-            controlLock.unlock()
+            controlLock.withLock {
+                self.session = nil
+                self.eventContinuation = nil
+            }
         }
 
         let stream = AsyncStream<LoopEvent> { continuation in
-            self.controlLock.lock()
-            self.eventContinuation = continuation
-            self.controlLock.unlock()
+            self.controlLock.withLock {
+                self.eventContinuation = continuation
+            }
         }
 
         let tickerTask = Task.detached(priority: .utility) { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000) // 0.5s
                 guard let self else { break }
-                self.controlLock.lock()
-                let cont = self.eventContinuation
-                self.controlLock.unlock()
+                let cont = self.controlLock.withLock { self.eventContinuation }
                 cont?.yield(.telemetryTick)
             }
         }
@@ -502,24 +500,24 @@ final class ForegroundDownloadCoordinator: @unchecked Sendable {
                     logger: logger
                 )
 
-                controlLock.lock()
-                activeWorkers[segment.id] = worker
-                controlLock.unlock()
+                controlLock.withLock {
+                    activeWorkers[segment.id] = worker
+                }
 
                 let workerTask = Task.detached(priority: .userInitiated) { [weak self] in
                     let outcome = await worker.run()
                     guard let self else { return }
-                    self.controlLock.lock()
-                    self.activeWorkers.removeValue(forKey: segment.id)
-                    self.activeWorkerTasks.removeValue(forKey: segment.id)
-                    let cont = self.eventContinuation
-                    self.controlLock.unlock()
+                    let cont = self.controlLock.withLock { () -> AsyncStream<LoopEvent>.Continuation? in
+                        self.activeWorkers.removeValue(forKey: segment.id)
+                        self.activeWorkerTasks.removeValue(forKey: segment.id)
+                        return self.eventContinuation
+                    }
                     cont?.yield(.workerFinished(segmentID: segment.id, outcome: outcome))
                 }
 
-                controlLock.lock()
-                activeWorkerTasks[segment.id] = workerTask
-                controlLock.unlock()
+                controlLock.withLock {
+                    activeWorkerTasks[segment.id] = workerTask
+                }
             }
         }
 
@@ -698,9 +696,7 @@ final class ForegroundDownloadCoordinator: @unchecked Sendable {
                         Task.detached { [weak self] in
                             try? await Task.sleep(nanoseconds: delayNs)
                             guard let self else { return }
-                            self.controlLock.lock()
-                            let cont = self.eventContinuation
-                            self.controlLock.unlock()
+                            let cont = self.controlLock.withLock { self.eventContinuation }
                             cont?.yield(.retryReady)
                         }
                     } else {

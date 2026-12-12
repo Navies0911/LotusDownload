@@ -57,7 +57,7 @@ public struct PersistedEngineState: Codable, Sendable {
 
 /// Crash-safe atomic JSON state store for tasks, segments, settings, and background session mappings.
 public actor TaskPersistenceStore {
-    public let stateFileURL: URL
+    public nonisolated let stateFileURL: URL
     private let backupFileURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder

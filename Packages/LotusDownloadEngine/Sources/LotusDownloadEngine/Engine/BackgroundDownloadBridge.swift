@@ -201,15 +201,15 @@ public final class BackgroundDownloadBridge: NSObject, URLSessionDownloadDelegat
 
     /// Cancels any still-running background tasks for `taskID` (e.g. when returning to foreground or pausing).
     public func cancelBackgroundTasks(for taskID: UUID) async {
-        lock.lock()
-        let session = backgroundSession
-        let matchingKeys = mappings.values
-            .filter { $0.downloadTaskID == taskID }
-            .map(\.taskDescription)
-        for key in matchingKeys {
-            mappings.removeValue(forKey: key)
+        let session: URLSession? = lock.withLock {
+            let matchingKeys = mappings.values
+                .filter { $0.downloadTaskID == taskID }
+                .map(\.taskDescription)
+            for key in matchingKeys {
+                mappings.removeValue(forKey: key)
+            }
+            return backgroundSession
         }
-        lock.unlock()
 
         guard let session else { return }
         let tasks = await session.allTasks
@@ -221,10 +221,10 @@ public final class BackgroundDownloadBridge: NSObject, URLSessionDownloadDelegat
 
     /// Cancels all active background tasks (used when returning to foreground to resume full multi-connection speed).
     public func cancelAllBackgroundTasks() async {
-        lock.lock()
-        let session = backgroundSession
-        mappings.removeAll()
-        lock.unlock()
+        let session: URLSession? = lock.withLock {
+            mappings.removeAll()
+            return backgroundSession
+        }
 
         guard let session else { return }
         let tasks = await session.allTasks

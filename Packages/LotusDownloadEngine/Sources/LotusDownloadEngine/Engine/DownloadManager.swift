@@ -4,11 +4,11 @@ import Foundation
 /// priority scheduling, foreground multi-connection execution, official Apple Background URLSession handoff,
 /// network path monitoring, crash-safe persistence, and streaming SHA256 verification.
 public actor DownloadManager {
-    public let downloadsDirectory: URL
-    public let partialDirectory: URL
-    public let stateDirectory: URL
-    public let logger: DiagnosticLogger
-    public let networkMonitor: NetworkPathMonitor
+    public nonisolated let downloadsDirectory: URL
+    public nonisolated let partialDirectory: URL
+    public nonisolated let stateDirectory: URL
+    public nonisolated let logger: DiagnosticLogger
+    public nonisolated let networkMonitor: NetworkPathMonitor
 
     private let persistenceStore: TaskPersistenceStore
     private let backgroundBridge: BackgroundDownloadBridge?
